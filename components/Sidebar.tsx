@@ -7,6 +7,7 @@ import {
     LayoutDashboard,
     FileText,
     Layout,
+    Layers,
     History,
     BarChart3,
     ShoppingBag,
@@ -18,6 +19,7 @@ import {
     Settings,
 } from "lucide-react";
 import { useState, useEffect } from "react";
+import type { ComponentType } from "react";
 import { useSession } from "next-auth/react";
 import { cn } from "@/lib/utils";
 
@@ -47,9 +49,10 @@ const PLAN_CREDITS: Record<string, number> = {
     RESELER: 80,
 };
 
-const mainItems = [
+const mainItems: { href: string; label: string; icon: ComponentType<{ className?: string }>; resellerOnly?: boolean }[] = [
     { href: "/dashboard", label: "Przegląd", icon: LayoutDashboard },
     { href: "/dashboard/ads", label: "Moje ogłoszenia", icon: FileText },
+    { href: "/dashboard/bulk", label: "Generowanie hurtowe", icon: Layers, resellerOnly: true },
     { href: "/dashboard/templates", label: "Szablony", icon: Layout },
     { href: "/dashboard/history", label: "Historia", icon: History },
     { href: "/dashboard/stats", label: "Statystyki", icon: BarChart3 },
@@ -118,7 +121,7 @@ export function Sidebar({ user, collapsed = false }: SidebarProps) {
                     </p>
                 )}
                 <div className="space-y-0.5">
-                    {mainItems.map((item) => {
+                    {mainItems.filter((item) => !item.resellerOnly || plan === "RESELER").map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
                         return (
