@@ -80,6 +80,15 @@ const PLATFORM_LIMITS = {
     etsy: { title: 140, description: 1000 },
 } as const;
 
+// Snapshot of shared settings frozen at dispatch time — prevents mid-run UI edits from corrupting queued tasks
+type SharedSnapshot = {
+    platform: Platform;
+    tone: ToneStyle;
+    condition: ProductCondition;
+    delivery: DeliveryOption[];
+    notes: string;
+};
+
 function makeRow(): BulkRow {
     return {
         id: crypto.randomUUID(),
@@ -417,10 +426,12 @@ export function BulkGenerator({
 
     // Per-row price type toggle — simple AI/kwota/darmo selector
     const handlePriceTypeChange = useCallback((id: string, pt: PriceType) => {
-        setRowPartial(id, {
-            priceType: pt,
-            price: pt !== "user_provided" ? "" : undefined as unknown as string,
-        });
+        // F3: when switching TO user_provided, leave price intact; only reset for other types
+        if (pt !== "user_provided") {
+            setRowPartial(id, { priceType: pt, price: "" });
+        } else {
+            setRowPartial(id, { priceType: pt });
+        }
     }, [setRowPartial]);
 
     const handlePriceInput = useCallback((id: string, val: string) => {
@@ -431,8 +442,8 @@ export function BulkGenerator({
         });
     }, [setRowPartial]);
 
-    // Build a task for a single row
-    const makeTask = useCallback((row: BulkRow) => async () => {
+    // Build a task for a single row, closing over a frozen snapshot (not live state)
+    const makeTask = useCallback((row: BulkRow, snap: SharedSnapshot) => async () => {
         setRowField(row.id, "status", "generating");
         try {
             const imagesForRequest = await Promise.all(
@@ -450,14 +461,14 @@ export function BulkGenerator({
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    platform,
-                    tone,
-                    condition,
-                    delivery: delivery.join(", "),
+                    platform: snap.platform,
+                    tone: snap.tone,
+                    condition: snap.condition,
+                    delivery: snap.delivery.join(", "),
                     priceType: row.priceType,
                     price: row.priceType === "user_provided" ? row.price : undefined,
                     productName: row.productName,
-                    notes,
+                    notes: snap.notes,
                     images: imagesForRequest,
                 }),
             });
@@ -481,7 +492,7 @@ export function BulkGenerator({
                 error: e instanceof Error ? e.message : "Błąd",
             });
         }
-    }, [platform, tone, condition, delivery, notes, setRowField, setRowPartial]);
+    }, [setRowField, setRowPartial]);
 
     const handleGenerateAll = useCallback(async () => {
         setCreditError(false);
@@ -496,12 +507,15 @@ export function BulkGenerator({
             return;
         }
 
+        // F1: snapshot shared settings once at dispatch — tasks close over this, not live state
+        const snap: SharedSnapshot = { platform, tone, condition, delivery, notes };
+
         hasRefreshedSession.current = false;
         setIsRunning(true);
 
         try {
             await runWithConcurrency(
-                pendingRows.map((row) => makeTask(row)),
+                pendingRows.map((row) => makeTask(row, snap)),
                 3
             );
         } finally {
@@ -513,24 +527,29 @@ export function BulkGenerator({
                 updateSession({});
             }
         }
-    }, [rows, creditsAvailable, boostCredits, makeTask, router, updateSession]);
+    }, [rows, creditsAvailable, boostCredits, platform, tone, condition, delivery, notes, makeTask, router, updateSession]);
 
     const handleRetryRow = useCallback((row: BulkRow) => {
-        // Reset to pending, then fire single task
+        // F4: snapshot current shared settings at retry time (same approach as handleGenerateAll)
+        const snap: SharedSnapshot = { platform, tone, condition, delivery, notes };
+        const resetRow = { ...row, status: "pending" as RowStatus, error: undefined, title: "", description: "" };
         setRowPartial(row.id, { status: "pending", error: undefined, title: "", description: "" });
-        // Fire async (fire-and-forget; errors handled inside makeTask)
-        setTimeout(() => {
-            const task = makeTask({ ...row, status: "pending", error: undefined, title: "", description: "" });
-            task();
-        }, 0);
-    }, [makeTask, setRowPartial]);
+        // Fire async; errors handled inside makeTask
+        makeTask(resetRow, snap)();
+    }, [makeTask, setRowPartial, platform, tone, condition, delivery, notes]);
+
+    const [saveError, setSaveError] = useState<string | null>(null);
 
     const handleSaveAll = useCallback(async () => {
         const doneRows = rows.filter((r) => r.status === "done");
         if (doneRows.length === 0) return;
 
+        setSaveError(null);
         setIsSavingAll(true);
         try {
+            // F2: snapshot platform/tone/condition/delivery at save time (same reason as generation)
+            const snap: SharedSnapshot = { platform, tone, condition, delivery, notes };
+
             for (const row of doneRows) {
                 const images = await Promise.all(
                     row.images.map(async (img) => {
@@ -543,11 +562,11 @@ export function BulkGenerator({
                     })
                 );
 
-                await fetch("/api/ads", {
+                const res = await fetch("/api/ads", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        platform,
+                        platform: snap.platform,
                         title: row.title,
                         description: row.description,
                         status: "DRAFT",
@@ -557,22 +576,30 @@ export function BulkGenerator({
                             url: `data:${img.mimeType};base64,${img.base64}`,
                         })),
                         parameters: {
-                            tone,
-                            condition,
-                            delivery,
+                            tone: snap.tone,
+                            condition: snap.condition,
+                            delivery: snap.delivery,
                             priceType: row.priceType,
                             price: row.price,
                             productName: row.productName,
                         },
                     }),
                 });
+
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error((data as { error?: string }).error ?? `Błąd zapisu ogłoszenia: ${row.title || row.id}`);
+                }
             }
+
+            // F2: redirect inside try — only reached when all saves succeed
+            router.push("/dashboard/ads");
+        } catch (e) {
+            setSaveError(e instanceof Error ? e.message : "Błąd zapisu — spróbuj ponownie");
         } finally {
             setIsSavingAll(false);
         }
-
-        router.push("/dashboard/ads");
-    }, [rows, platform, tone, condition, delivery, router]);
+    }, [rows, platform, tone, condition, delivery, notes, router]);
 
     const doneCount = useMemo(() => rows.filter((r) => r.status === "done").length, [rows]);
     const pendingForGenCount = useMemo(
@@ -791,6 +818,13 @@ export function BulkGenerator({
                     <a href="/pricing" className="font-medium underline hover:no-underline">
                         Zmień plan lub dokup kredyty →
                     </a>
+                </div>
+            )}
+
+            {/* Save error feedback */}
+            {saveError && (
+                <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                    {saveError}
                 </div>
             )}
 
