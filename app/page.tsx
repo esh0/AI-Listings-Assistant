@@ -109,15 +109,15 @@ export default function HomePage() {
 
                         {/* Headline */}
                         <h1 id="hero-heading" className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight leading-tight mb-6">
-                            Sprzedaj szybciej<br />
-                            <span className="text-gradient font-serif italic">z lepszym opisem</span>
+                            Pisz mniej,<br />
+                            <span className="text-gradient font-serif italic">sprzedaj więcej</span>
                         </h1>
 
                         {/* Subtitle */}
                         <p className="text-muted-foreground text-lg" style={{ textWrap: "balance" }}>
-                            Wrzuć zdjęcie, wybierz platformę — AI napisze ogłoszenie,
+                            Wrzuć zdjęcia, wybierz platformę — AI napisze ogłoszenia,
                             <br className="hidden sm:block" />
-                            {" "}które sprzedaje.
+                            {" "}które sprzedają. Jedno czy sto.
                         </p>
                     </motion.div>
 
@@ -192,6 +192,31 @@ export default function HomePage() {
                             Wypróbuj teraz
                             <ArrowDown className="h-4 w-4 animate-bounce" aria-hidden="true" />
                         </button>
+                    </motion.div>
+                </section>
+
+                {/* Bulk / Reseller Section */}
+                <section className="px-4 py-12" aria-labelledby="bulk-heading">
+                    <motion.div
+                        className="max-w-3xl mx-auto rounded-2xl border border-border bg-card p-8 text-center space-y-4"
+                        initial={{ opacity: 0, y: 24 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        viewport={{ once: true }}
+                        transition={{ duration: 0.6 }}
+                    >
+                        <h2 id="bulk-heading" className="text-2xl sm:text-3xl font-bold tracking-tight">
+                            Sprzedajesz hurtowo?{" "}
+                            <span className="font-serif italic text-primary">Mamy plan dla Ciebie.</span>
+                        </h2>
+                        <p className="text-muted-foreground" style={{ textWrap: "balance" }}>
+                            Plan Reseler daje 80 kredytów miesięcznie, dostęp do platform eBay, Amazon i Etsy
+                            oraz szablony ogłoszeń — generuj dziesiątki opisów jednym kliknięciem.
+                        </p>
+                        <Link href="/pricing">
+                            <Button variant="gradient" size="lg">
+                                Zobacz plan Reseler
+                            </Button>
+                        </Link>
                     </motion.div>
                 </section>
 
