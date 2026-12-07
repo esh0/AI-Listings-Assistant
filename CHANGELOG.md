@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 Format: [Semantic Versioning](https://semver.org) — `[version] - YYYY-MM-DD`
 
+## [1.6.0] - 2026-12-07
+
+### Added
+- **Generowanie hurtowe (plan RESELER)**: nowa strona `/dashboard/bulk` — wygeneruj N przedmiotów → N ogłoszeń na JEDNEJ platformie w jednym przebiegu. Lista z osobnymi polami per produkt, status per wiersz (`pending`/`generating`/`done`/`error`), częściowy sukces z możliwością ponowienia pojedynczego wiersza. Współbieżność ograniczona do 3 równoległych generacji (`lib/bulk-runner.ts` — `runWithConcurrency`). 1 produkt = 1 kredyt (reużywa istniejący atomowy `consumeCredit()` przez `POST /api/generate-ad` — bez nowego endpointu, bez zmian w modelu kredytów). Snapshot ustawień (platforma/ton/stan/dostawa/uwagi) w chwili startu — edycja formularza w trakcie przebiegu nie psuje wierszy w locie.
+- Sidebar: link „Generowanie hurtowe" (ikona `Layers`) widoczny tylko dla planu RESELER.
+- Landing: sekcja hurt z CTA „Zobacz plan Reseler" (→ `/pricing`) między hero a formularzem.
+
+### Changed
+- **Cennik — jedno źródło prawdy**: `PLANS` i `BOOSTS` wydzielone z obu stron cennika do `lib/pricing.ts`; `/pricing` i `/dashboard/pricing` importują zamiast duplikować (usunięto ~130 linii duplikatu). Dodano cechę „Generowanie hurtowe — wystaw wiele przedmiotów naraz" do planu RESELER.
+- Landing: kopia hero przeredagowana pod dwie grupy — gość testuje pojedynczy przedmiot za darmo, reseller widzi hurt („Pisz mniej, *sprzedaj więcej*" / „…Jedno czy sto.").
+
 ## [1.5.3] - 2026-10-29
 
 ### Changed
